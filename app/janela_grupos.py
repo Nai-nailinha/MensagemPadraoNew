@@ -7,7 +7,7 @@ from dados.repositorio_grupos import (
     carregar_grupos,
     salvar_grupos_por_origem,
 )
-from dados.repositorio_permissoes import usuario_pode_editar_grupos_gerais
+from dados.repositorio_permissoes import garantir_validacao_admin, usuario_pode_editar_templates_gerais
 from dados.caminhos import CAMINHO_GRUPOS_LOCAIS
 from utils.janela import posicionar_janela_responsiva
 
@@ -32,7 +32,8 @@ class JanelaGrupos(ctk.CTkToplevel):
         posicionar_janela_responsiva(self, largura_pct=0.32, altura_pct=0.55)
 
         self.callback_atualizar = callback_atualizar
-        self.pode_editar_geral = usuario_pode_editar_grupos_gerais()
+        garantir_validacao_admin()
+        self.pode_editar_geral = usuario_pode_editar_templates_gerais()
         self.mapa_lista = {}
         self.idx_selecionado = None
         self._feedback_after_id = None

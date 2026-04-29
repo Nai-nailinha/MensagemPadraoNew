@@ -35,5 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['assets\\icone_mensagempadrao_axia.ico'],
+    icon=['assets\\icone_mensagempadrao_axia_final.ico'],
 )

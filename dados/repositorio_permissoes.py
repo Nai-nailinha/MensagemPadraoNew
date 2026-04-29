@@ -1,4 +1,9 @@
 import getpass
+import os
+from pathlib import Path
+import customtkinter as ctk
+from tkinter import simpledialog
+
 import pandas as pd
 
 from dados.caminhos import (
@@ -6,8 +11,12 @@ from dados.caminhos import (
     CAMINHO_CACHE_USUARIOS_ADMIN,
 )
 
+PASTA_LOCAL = Path(os.getenv("APPDATA")) / "mensagemPadrao_data"
+CAMINHO_EMAIL_ADMIN_LOCAL = PASTA_LOCAL / "email_admin_local.txt"
+
 COLUNAS_PERMISSOES = [
     "Usuario",
+    "EmailCorporativo",
     "PermissaoTemplatesGerais",
     "PermissaoGruposGerais",
 ]
@@ -70,54 +79,127 @@ def salvar_permissoes(df: pd.DataFrame):
             df[coluna] = ""
 
     df = df[COLUNAS_PERMISSOES].fillna("")
-    df.to_csv(CAMINHO_USUARIOS_ADMIN, index=False, encoding="utf-8-sig")
+
+    for coluna in COLUNAS_PERMISSOES:
+        df[coluna] = df[coluna].astype(str).str.strip()
+
+    # salva cache local primeiro
     df.to_csv(CAMINHO_CACHE_USUARIOS_ADMIN, index=False, encoding="utf-8-sig")
+
+    caminho_temp = CAMINHO_USUARIOS_ADMIN.with_name("usuarios_admin_temp.csv")
+
+    try:
+        df.to_csv(caminho_temp, index=False, encoding="utf-8-sig")
+
+        if CAMINHO_USUARIOS_ADMIN.exists():
+            CAMINHO_USUARIOS_ADMIN.unlink()
+
+        caminho_temp.rename(CAMINHO_USUARIOS_ADMIN)
+
+    except Exception as e:
+        raise PermissionError(
+            f"Não foi possível salvar administradores na rede. Detalhe: {e}"
+        )
 
 
 def obter_usuario_logado():
     return getpass.getuser().strip().lower()
 
 
+def salvar_email_admin_local(email: str):
+    PASTA_LOCAL.mkdir(parents=True, exist_ok=True)
+    email = str(email).strip().lower()
+    CAMINHO_EMAIL_ADMIN_LOCAL.write_text(email, encoding="utf-8")
+
+
+def obter_email_admin_local():
+    if not CAMINHO_EMAIL_ADMIN_LOCAL.exists():
+        return ""
+
+    return CAMINHO_EMAIL_ADMIN_LOCAL.read_text(encoding="utf-8").strip().lower()
+
+
+def limpar_email_admin_local():
+    if CAMINHO_EMAIL_ADMIN_LOCAL.exists():
+        CAMINHO_EMAIL_ADMIN_LOCAL.unlink()
+
+
+def _normalizar(valor):
+    return str(valor).strip().lower()
+
+
+def _valor_sim(valor):
+    return _normalizar(valor) in {"sim", "s", "true", "1", "x"}
+
+
+def _obter_registro_usuario_atual(df: pd.DataFrame):
+    if df.empty:
+        return pd.DataFrame()
+
+    usuario_windows = obter_usuario_logado()
+    email_local = obter_email_admin_local()
+
+    df = df.copy()
+    df["Usuario"] = df["Usuario"].astype(str).str.strip().str.lower()
+    df["EmailCorporativo"] = df["EmailCorporativo"].astype(str).str.strip().str.lower()
+
+    registro_usuario = df[df["Usuario"] == usuario_windows]
+
+    if not registro_usuario.empty:
+        return registro_usuario
+
+    if email_local:
+        registro_email = df[df["EmailCorporativo"] == email_local]
+
+        if not registro_email.empty:
+            return registro_email
+
+    return pd.DataFrame()
+
+
 def usuario_eh_admin():
     df, _ = carregar_permissoes()
-    usuario = obter_usuario_logado()
-
-    if df.empty:
-        return False
-
-    usuarios = df["Usuario"].astype(str).str.strip().str.lower()
-    return usuario in set(usuarios)
+    registro = _obter_registro_usuario_atual(df)
+    return not registro.empty
 
 
 def usuario_pode_editar_templates_gerais():
     df, _ = carregar_permissoes()
-    usuario = obter_usuario_logado()
-
-    if df.empty:
-        return False
-
-    df["Usuario"] = df["Usuario"].astype(str).str.strip().str.lower()
-    registro = df[df["Usuario"] == usuario]
+    registro = _obter_registro_usuario_atual(df)
 
     if registro.empty:
         return False
 
-    valor = str(registro.iloc[0]["PermissaoTemplatesGerais"]).strip().lower()
-    return valor in {"sim", "s", "true", "1"}
+    return _valor_sim(registro.iloc[0]["PermissaoTemplatesGerais"])
 
 
 def usuario_pode_editar_grupos_gerais():
     df, _ = carregar_permissoes()
-    usuario = obter_usuario_logado()
-
-    if df.empty:
-        return False
-
-    df["Usuario"] = df["Usuario"].astype(str).str.strip().str.lower()
-    registro = df[df["Usuario"] == usuario]
+    registro = _obter_registro_usuario_atual(df)
 
     if registro.empty:
         return False
 
-    valor = str(registro.iloc[0]["PermissaoGruposGerais"]).strip().lower()
-    return valor in {"sim", "s", "true", "1"}
+    return _valor_sim(registro.iloc[0]["PermissaoGruposGerais"])
+
+def garantir_validacao_admin():
+    if usuario_eh_admin():
+        return True
+
+    root_temp = ctk.CTk()
+    root_temp.withdraw()
+
+    email = simpledialog.askstring(
+        "Validação administrativa",
+        "Usuário Windows não reconhecido como administrador.\n\n"
+        "Informe seu e-mail corporativo para validação:"
+    )
+
+    root_temp.destroy()
+
+    if not email:
+        return False
+
+    salvar_email_admin_local(email)
+
+    return usuario_eh_admin()

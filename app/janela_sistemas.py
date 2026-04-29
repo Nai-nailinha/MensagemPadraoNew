@@ -13,7 +13,7 @@ from dados.repositorio_sistemas import (
     excluir_sistema
 )
 
-from dados.repositorio_permissoes import usuario_pode_editar_templates_gerais
+from dados.repositorio_permissoes import garantir_validacao_admin, usuario_pode_editar_templates_gerais
 from dados.caminhos import CAMINHO_SISTEMAS_LOCAIS
 from utils.janela import posicionar_janela_responsiva
 from dados.repositorio_templates import carregar_templates
@@ -47,6 +47,7 @@ class JanelaSistemas(ctk.CTkToplevel):
         )
 
         self.callback_atualizar = callback_atualizar
+        garantir_validacao_admin()
         self.pode_editar_geral = usuario_pode_editar_templates_gerais()
         self.mapa_lista = {}
         self.idx_selecionado = None
@@ -137,16 +138,51 @@ class JanelaSistemas(ctk.CTkToplevel):
         self.lista.delete(0, tk.END)
         self.mapa_lista = {}
 
-        for idx, row in self.df_sistemas.reset_index(drop=True).iterrows():
-            nome = str(row.get("Sistema", "")).strip()
-            origem = str(row.get("Origem", "Local")).strip() or "Local"
+        if self.df_admins.empty:
+            self.lista.insert(tk.END, "Nenhum administrador cadastrado.")
+            return
 
-            if not nome:
-                continue
+        for idx, row in self.df_admins.reset_index(drop=True).iterrows():
+            usuario = str(row.get("Usuario", "")).strip()
+            email = str(row.get("EmailCorporativo", "")).strip()
+            templates = str(row.get("PermissaoTemplatesGerais", "")).strip()
+            grupos = str(row.get("PermissaoGruposGerais", "")).strip()
 
-            texto = f"[{origem}] {nome}"
+            texto = (
+                f"Usuário: {usuario or '-'} | "
+                f"E-mail: {email or '-'} | "
+                f"Templates: {templates or '-'} | "
+                f"Grupos: {grupos or '-'}"
+            )
+
             self.lista.insert(tk.END, texto)
             self.mapa_lista[texto] = idx
+
+    def _ao_selecionar(self, event=None):
+        selecao = self.lista.curselection()
+
+        if not selecao:
+            return
+
+        texto_lista = self.lista.get(selecao[0])
+        idx = self.mapa_lista.get(texto_lista)
+
+        if idx is None:
+            return
+
+        linha = self.df_admins.reset_index(drop=True).iloc[idx]
+
+        self.entry_usuario.delete(0, "end")
+        self.entry_usuario.insert(0, str(linha.get("Usuario", "")).strip())
+
+        self.entry_email.delete(0, "end")
+        self.entry_email.insert(0, str(linha.get("EmailCorporativo", "")).strip())
+
+        self.entry_templates.delete(0, "end")
+        self.entry_templates.insert(0, str(linha.get("PermissaoTemplatesGerais", "")).strip() or "Sim")
+
+        self.entry_grupos.delete(0, "end")
+        self.entry_grupos.insert(0, str(linha.get("PermissaoGruposGerais", "")).strip() or "Sim")
 
     def _ao_selecionar(self, event=None):
         selecao = self.lista.curselection()

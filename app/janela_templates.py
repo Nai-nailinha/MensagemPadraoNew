@@ -13,6 +13,9 @@ from dados.repositorio_sistemas import (
     excluir_sistema,
     salvar_sistemas_por_origem,
 )
+
+from dados.repositorio_permissoes import garantir_validacao_admin, usuario_pode_editar_templates_gerais
+
 from dados.caminhos import CAMINHO_TEMPLATES_LOCAIS
 from dados.repositorio_permissoes import usuario_pode_editar_templates_gerais
 from utils.janela import posicionar_janela_responsiva
@@ -45,6 +48,7 @@ class JanelaTemplates(ctk.CTkToplevel):
         )
 
         self.callback_atualizar = callback_atualizar
+        garantir_validacao_admin()
         self.pode_editar_geral = usuario_pode_editar_templates_gerais()
         self.mapa_lista = {}
         self.idx_selecionado = None
@@ -652,8 +656,9 @@ class JanelaTemplates(ctk.CTkToplevel):
             )
 
         self.df_templates, self.status_templates = carregar_templates()
-        self._carregar_lista()
+
         self._novo()
+        self._carregar_lista()
 
         if self.callback_atualizar:
             self.callback_atualizar()
